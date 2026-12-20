@@ -132,7 +132,7 @@ async function main() {
       assert.equal(await url.inputValue(), "https://api.deepseek.com/v1");
       // Point it at the fake upstream and supply a dummy key.
       await url.fill(`http://127.0.0.1:${UPSTREAM_PORT}/v1`);
-      await key.fill("sk-test-not-a-real-key");
+      await key.fill("dummy-key-for-local-fake-upstream");
     }),
 
     check("fetching models lists them and picks one", async () => {

@@ -60,7 +60,7 @@ for (const scheme of ["light", "dark"]) {
   await page.waitForSelector(".picker");
   await page.locator(".picker-row", { hasText: "DeepSeek" }).first().click();
   await page.locator('.sheet input[type="url"]').fill("http://127.0.0.1:3112/v1");
-  await page.locator('.sheet input[type="password"]').fill("sk-test");
+  await page.locator('.sheet input[type="password"]').fill("dummy-key");
   await page.locator(".sheet .btn.primary").click();
   await page.waitForTimeout(700);
   await page.screenshot({ path: `tests/shot-${scheme}-settings.png` });
