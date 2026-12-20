@@ -1,0 +1,13 @@
+node_modules
+dist
+.git
+.github
+.test-output
+tmp
+.alma-snapshots
+.alma
+*.log
+.env
+.env.*
+!.env.example
+README.md

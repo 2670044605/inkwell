@@ -1,0 +1,16 @@
+node_modules/
+dist/
+public/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+Thumbs.db
+.alma-snapshots/
+.alma/
+.test-output/
+tmp/
+
+# Visual-check output — regenerate with `npm run shots`.
+tests/*.png

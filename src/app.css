@@ -1,0 +1,870 @@
+/* ──────────────────────────────────────────────────────────────────────────
+   墨井 Inkwell — structure & motion
+   ────────────────────────────────────────────────────────────────────────── */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  /* Washi: one cached grain layer plus a radial fibre sheen. Never animated,
+     never fixed-attached, only on body — panels and code blocks stay clean. */
+  background-color: var(--bg);
+  background-image: var(--paper), var(--fibre);
+  background-size: var(--paper-size), 100% 100%;
+  color: var(--text);
+  font-family: var(--font-serif);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow-wrap: anywhere;
+}
+
+input, button, textarea, select { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+::selection { background: var(--selection); }
+
+.page {
+  position: relative;
+  min-height: 100%;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Top-right controls ─────────────────────────────────────────────── */
+
+.corner {
+  position: fixed;
+  top: max(var(--s4), env(safe-area-inset-top));
+  right: max(var(--s5), env(safe-area-inset-right));
+  display: flex;
+  gap: var(--s1);
+  z-index: 20;
+}
+
+.icon-btn {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  color: var(--text-2);
+  transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease),
+    opacity var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+.icon-btn svg { width: 18px; height: 18px; }
+.icon-btn:hover { color: var(--text); background: color-mix(in srgb, var(--text) 6%, transparent); }
+.icon-btn:active { transform: scale(0.92); }
+.icon-btn[aria-expanded="true"] { color: var(--text); }
+
+/* Export / share only exist once there is something to carry away. */
+.icon-btn.optional {
+  opacity: 0;
+  transform: translateY(-4px);
+  pointer-events: none;
+}
+.has-thread .icon-btn.optional {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+/* ── The thread ───────────────────────────────────────────────────────
+   Both roles share one 34em column so line length never changes.
+   The reader is a fixed scroll area; the composer docks below it. */
+
+.reader {
+  position: fixed;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-behavior: smooth;
+  z-index: 1;
+  /* Room for the corner controls above and the docked composer below. */
+  padding-top: max(var(--s12), env(safe-area-inset-top));
+  padding-bottom: calc(var(--dock) + var(--s16) + var(--lh-body) * 1em * 3);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur) var(--ease);
+}
+.has-thread .reader { opacity: 1; pointer-events: auto; }
+
+.thread {
+  width: min(var(--measure), 100% - 2 * var(--s6));
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s8);
+}
+
+.turn { animation: rise var(--dur) var(--ease) both; }
+.turn:last-child { content-visibility: visible; }
+.turn:not(:last-child) { content-visibility: auto; contain-intrinsic-size: auto 6em; }
+@keyframes rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* A turn may be an error only (the failed assistant slot); keep spacing sane. */
+.turn.user {
+  padding: var(--s3) var(--s4);
+  margin-right: 4em;
+  background: var(--user-bg);
+  border-radius: var(--radius-sm);
+  white-space: pre-wrap;
+}
+
+.turn.assistant { position: relative; }
+
+/* Thinking: one collapsed line until opened. */
+.thinking {
+  margin: 0 0 var(--s3);
+  color: var(--text-2);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+}
+.thinking summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--s10);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.thinking summary::-webkit-details-marker { display: none; }
+.thinking summary::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-right: var(--s2);
+  border-right: 1.2px solid currentColor;
+  border-bottom: 1.2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform var(--dur-fast) var(--ease);
+}
+.thinking[open] summary::before { transform: rotate(45deg); }
+.thinking > div {
+  margin-top: var(--s2);
+  padding-left: var(--s4);
+  border-left: 2px solid var(--divider);
+  white-space: pre-wrap;
+  line-height: 1.75;
+}
+
+/* Error: a line of text and a retry link. No red block. */
+.turn .error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s3);
+  margin-top: var(--s2);
+  color: var(--error);
+  font-family: var(--font-sans);
+  font-size: var(--fs-small);
+  line-height: 1.7;
+}
+.turn .error button { color: var(--link); font-size: inherit; }
+
+/* Copy affordance on assistant turns, shown on hover / keyboard focus. */
+.turn .copy {
+  position: absolute;
+  right: 0;
+  bottom: calc(-1 * var(--s6));
+  padding: 2px var(--s2);
+  color: var(--text-2);
+  font-family: var(--font-sans);
+  font-size: var(--fs-tiny);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.turn:hover .copy, .turn .copy:focus-visible { opacity: 1; }
+
+/* ── Composer: the underline ──────────────────────────────────────────
+   One fixed full-screen grid. `place-items: center` = first screen;
+   `align-items: end` + `--dock` = conversation. The move between the
+   two is a FLIP transform (see main.ts), never a `top` animation. */
+
+.composer {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  z-index: 5;
+  pointer-events: none;
+}
+.composer.is-bottom {
+  place-items: end center;
+  padding-bottom: calc(var(--dock) + env(safe-area-inset-bottom));
+}
+
+.stage {
+  width: var(--composer-w);
+  pointer-events: auto;
+  /* FLIP transforms are written here by JS; transitions are toggled per move. */
+  will-change: transform;
+}
+
+.tagline {
+  margin: 0 0 var(--s4);
+  text-align: center;
+  font-size: var(--fs-small);
+  letter-spacing: 0.08em;
+  color: var(--text-2);
+  transition: opacity 240ms ease-out, transform 240ms ease-out;
+}
+.tagline.is-hidden { opacity: 0; transform: translateY(-6px); }
+
+.row { display: flex; align-items: flex-end; gap: var(--s3); }
+
+/* The line itself. A pseudo-element so 1px→2px is a scaleY, not a reflow. */
+.line {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+}
+.line::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 2px;
+  background: var(--line);
+  transform: scaleY(0.5);          /* renders as 1px */
+  transform-origin: bottom;
+  transition: transform var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+.line:focus-within::after { transform: scaleY(1); background: var(--line-focus); }
+
+.textbox {
+  flex: 1;
+  width: 100%;
+  min-height: calc(var(--lh-body) * 1em);
+  max-height: 13.3em;              /* ~8 lines, then it scrolls inside */
+  padding: 0 0 var(--s1);
+  border: 0;
+  background: transparent;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  resize: none;
+  outline: none;
+  /* Height is driven by JS (see main.ts) so the underline always sits on the
+     last line. `field-sizing: content` would size the box to its text and
+     leave the underline wider than the field. */
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.textbox::placeholder { color: var(--text-2); opacity: 1; }
+
+.send {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  margin: 0 0 0 var(--s3);
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--btn);
+  color: var(--bg);
+  transition: opacity 240ms var(--ease), transform 200ms var(--ease), background-color 200ms var(--ease);
+}
+.send svg { width: 18px; height: 18px; }
+.send:disabled { background: var(--btn-off); color: var(--bg); cursor: default; opacity: 0.7; }
+.send.is-hidden { opacity: 0; pointer-events: none; }
+.send:not(:disabled):hover { background: var(--btn-hover); transform: scale(1.06); }
+.send:not(:disabled):active { transform: scale(0.96); }
+.send.is-stop { background: var(--btn-hover); }
+
+.under {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+  margin-top: var(--s3);
+  font-family: var(--font-sans);
+  font-size: var(--fs-tiny);
+  color: var(--text-2);
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease);
+}
+.has-thread .under { opacity: 1; }
+
+/* Model pill + context meter (design §14). Warning state = colour AND words. */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 28px;
+  padding: 0 var(--s2) 0 0;
+  color: var(--text-2);
+  letter-spacing: 0.01em;
+  transition: color var(--dur-fast) var(--ease);
+}
+.pill:hover { color: var(--text); }
+.pill .name { font-family: var(--font-mono); }
+.pill .meter {
+  position: relative;
+  width: 64px;
+  height: 2px;
+  background: var(--divider);
+}
+.pill .meter > i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  background: var(--text-2);
+  transition: width 240ms var(--ease), background-color 240ms var(--ease);
+}
+.pill.near .meter > i { background: var(--error); }
+.pill.near .warn { color: var(--error); }
+.pill .pct { font-variant-numeric: tabular-nums; }
+.pill.working .meter > i { animation: breathe 1.2s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: 0.4; } }
+
+/* Nudge when the user tries to send before a model is configured. */
+.stage.nudge { animation: nudge 180ms var(--ease); }
+@keyframes nudge {
+  25% { transform: translateX(-3px); }
+  75% { transform: translateX(3px); }
+}
+
+/* "Jump to latest" when the reader has scrolled away from the bottom. */
+.latest {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--dock) + 6em);
+  transform: translateX(-50%);
+  padding: var(--s1) var(--s3);
+  color: var(--text-2);
+  font-family: var(--font-sans);
+  font-size: var(--fs-tiny);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease);
+  z-index: 6;
+}
+.latest.show { opacity: 1; pointer-events: auto; }
+
+/* Ready note after a successful first configuration. */
+.ready {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  color: var(--text-2);
+  font-size: var(--fs-small);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 4;
+  transition: opacity 280ms var(--ease);
+}
+.ready.show { opacity: 1; }
+
+/* ── Popovers (export / share) ──────────────────────────────────────── */
+
+.menu {
+  position: fixed;
+  top: calc(max(var(--s4), env(safe-area-inset-top)) + 40px);
+  right: max(var(--s5), env(safe-area-inset-right));
+  min-width: 11rem;
+  padding: var(--s1);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  z-index: 30;
+  animation: pop var(--dur-fast) var(--ease) both;
+}
+@keyframes pop {
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+  to   { opacity: 1; transform: none; }
+}
+.menu button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s2) var(--s3);
+  border-radius: var(--radius-sm);
+  font-family: poppins, var(--font-sans);
+  font-size: var(--fs-small);
+  color: var(--text);
+  text-align: left;
+}
+.menu button:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+
+/* ── Settings sheet ─────────────────────────────────────────────────── */
+
+.scrim {
+  position: fixed;
+  inset: 0;
+  background: var(--scrim);
+  z-index: 40;
+  animation: fade var(--dur) var(--ease) both;
+}
+@keyframes fade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+.sheet {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--sheet-w);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border-left: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  z-index: 44;
+  outline: none;
+  animation: slide var(--dur) var(--ease) both;
+}
+@keyframes slide {
+  from { transform: translateX(40px); opacity: 0; }
+  to   { transform: none; opacity: 1; }
+}
+
+.sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--s4) var(--s5);
+  border-bottom: 1px solid var(--line);
+}
+.sheet-head h2 {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--fs-small);
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  color: var(--text-2);
+}
+
+.sheet-body {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--s5);
+}
+
+.sheet-foot {
+  padding: var(--s3) var(--s5) max(var(--s4), env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  font-family: var(--font-sans);
+  font-size: var(--fs-tiny);
+  line-height: 1.7;
+  color: var(--text-2);
+}
+
+/* ── Settings form ──────────────────────────────────────────────────── */
+
+.group { margin-bottom: var(--s6); }
+.group > h3 {
+  margin: 0 0 var(--s3);
+  font-family: var(--font-sans);
+  font-size: var(--fs-tiny);
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  margin-bottom: var(--s4);
+}
+.field > label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-family: var(--font-sans);
+  font-size: var(--fs-small);
+  color: var(--text-2);
+}
+.field > label a {
+  font-size: var(--fs-tiny);
+  font-weight: 400;
+}
+
+.control {
+  width: 100%;
+  padding: var(--s2) var(--s3);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+  color: var(--text);
+  outline: none;
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+.control:focus {
+  border-color: var(--text-2);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--text) 6%, transparent);
+}
+.control::placeholder { color: var(--text-2); }
+textarea.control {
+  font-family: var(--font-sans);
+  line-height: 1.7;
+  resize: vertical;
+  min-height: 5.5em;
+}
+
+.hint {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--s3);
+  font-family: var(--font-sans);
+  font-size: var(--fs-tiny);
+  color: var(--text-2);
+}
+.hint .err { color: var(--error); }
+
+.inline { display: flex; gap: var(--s2); align-items: center; }
+.inline .control { flex: 1; min-width: 0; }
+
+/* A control that opens a picker: label on the left, chevron on the right. */
+.control-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  text-align: left;
+  cursor: pointer;
+}
+.control-btn .chev {
+  flex: none;
+  display: inline-flex;
+  color: var(--text-2);
+}
+.control-btn .chev svg { width: 14px; height: 14px; }
+.control-btn .mono { font-family: var(--font-mono); }
+.control-btn:hover { border-color: var(--ink-3); }
+
+/* Row of a range slider: the slider takes the space, the value keeps its own. */
+.range-val {
+  flex: none;
+  min-width: 3.6em;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.link {
+  flex: none;
+  color: var(--link);
+  font-family: var(--font-sans);
+  font-size: var(--fs-tiny);
+}
+.link:disabled { color: var(--text-3, var(--ink-3)); cursor: default; }
+.link:not(:disabled):hover { text-decoration: underline; text-underline-offset: 0.2em; }
+
+/* Small hint text under a control. */
+.lead {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--fs-small);
+  line-height: 1.7;
+  color: var(--text-2);
+}
+.tags-inline {
+  font-family: var(--font-sans);
+  font-size: var(--fs-tiny);
+  color: var(--text-2);
+}
+
+/* In-sheet picker: search box plus a scrollable list. */
+.picker {
+  margin-top: var(--s2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  overflow: hidden;
+}
+.picker .control { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+.picker-list {
+  max-height: 15rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--s1);
+}
+.picker-head {
+  padding: var(--s2) var(--s2) var(--s1);
+  font-family: var(--font-sans);
+  font-size: var(--fs-tiny);
+  letter-spacing: 0.08em;
+  color: var(--text-2);
+}
+.picker-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  width: 100%;
+  padding: var(--s2) var(--s2);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
+  font-size: var(--fs-small);
+  text-align: left;
+  transition: background-color var(--dur-fast);
+}
+.picker-row:hover { background: var(--user-bg); }
+.picker-row[aria-pressed="true"] { background: var(--user-bg); color: var(--text); }
+.picker-row .tag {
+  flex: none;
+  font-size: var(--fs-tiny);
+  color: var(--text-2);
+}
+.stack { display: flex; flex-direction: column; gap: var(--s4); }
+
+
+/* Segmented control (theme) */
+.seg {
+  display: inline-flex;
+  padding: 2px;
+  background: var(--user-bg);
+  border-radius: 999px;
+  font-family: var(--font-sans);
+  font-size: var(--fs-small);
+}
+.seg button {
+  padding: 4px 14px;
+  border-radius: 999px;
+  color: var(--text-2);
+  transition: color var(--dur-fast), background-color var(--dur-fast);
+}
+.seg button[aria-pressed="true"] {
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
+
+/* Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s2) var(--s4);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-family: var(--font-sans);
+  font-size: var(--fs-small);
+  color: var(--text);
+  white-space: nowrap;
+  transition: border-color var(--dur-fast), background-color var(--dur-fast), opacity var(--dur-fast);
+}
+.btn:hover:not(:disabled) {
+  border-color: var(--text-2);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+.btn:disabled { opacity: 0.5; cursor: default; }
+.btn.primary {
+  background: var(--text);
+  color: var(--bg);
+  border-color: var(--text);
+}
+.btn.primary:hover:not(:disabled) { opacity: 0.9; background: var(--text); }
+
+/* Provider picker */
+.providers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+.providers button {
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-family: var(--font-sans);
+  font-size: var(--fs-small);
+  color: var(--text-2);
+  transition: color var(--dur-fast), border-color var(--dur-fast);
+}
+.providers button:hover { color: var(--text); }
+.providers button[aria-pressed="true"] {
+  border-color: var(--text-2);
+  color: var(--text);
+}
+
+/* Model list */
+.models {
+  display: flex;
+  flex-direction: column;
+  max-height: 15rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+/* Inside a picker the list inherits the picker's frame. */
+.picker-list.models { border: 0; border-radius: 0; max-height: 14rem; }
+.model-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s3);
+  width: 100%;
+  padding: var(--s2) var(--s3);
+  font-size: var(--fs-small);
+  text-align: left;
+  transition: background-color var(--dur-fast);
+}
+.model-row:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.model-row[aria-selected="true"] { background: color-mix(in srgb, var(--text) 9%, transparent); }
+.model-row .id { font-family: var(--font-mono); }
+.model-row .tags {
+  color: var(--text-2);
+  font-family: var(--font-sans);
+  font-size: var(--fs-tiny);
+  white-space: nowrap;
+}
+.model-row.off { opacity: 0.5; }
+.model-row.off .id { text-decoration: line-through; text-decoration-color: var(--text-2); }
+
+/* Range slider */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 24px;
+  background: transparent;
+  margin: 0;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 2px;
+  background: var(--line);
+  border-radius: 2px;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: var(--text);
+  border: 0;
+}
+input[type="range"]::-moz-range-track { height: 2px; background: var(--line); }
+input[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--text);
+}
+
+/* ── Toast ──────────────────────────────────────────────────────────── */
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: max(var(--s8), env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  padding: var(--s2) var(--s4);
+  background: var(--text);
+  color: var(--bg);
+  border-radius: 999px;
+  font-family: var(--font-sans);
+  font-size: var(--fs-small);
+  box-shadow: var(--shadow);
+  z-index: 60;
+  pointer-events: none;
+  animation: pop var(--dur-fast) var(--ease) both;
+}
+
+/* ── Markdown ───────────────────────────────────────────────────────── */
+
+.md { overflow-wrap: anywhere; }
+.md > *:first-child { margin-top: 0; }
+.md > *:last-child { margin-bottom: 0; }
+.md p { margin: 0 0 var(--s4); }
+.md h1, .md h2, .md h3, .md h4 {
+  margin: var(--s8) 0 var(--s3);
+  font-family: var(--font-sans);
+  font-weight: 600;
+  line-height: 1.35;
+}
+.md h1 { font-size: 1.35em; }
+.md h2 { font-size: 1.2em; }
+.md h3, .md h4 { font-size: 1.05em; }
+.md ul, .md ol { margin: 0 0 var(--s4); padding-left: 1.4em; }
+.md li { margin: var(--s1) 0; }
+.md li::marker { color: var(--text-2); }
+.md blockquote {
+  margin: 0 0 var(--s4);
+  padding: 0 var(--s4);
+  border-left: 2px solid var(--line);
+  color: var(--text-2);
+}
+.md code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  padding: 0.1em 0.4em;
+  background: var(--code-bg);
+  border-radius: 4px;
+}
+.md pre {
+  margin: 0 0 var(--s4);
+  padding: var(--s4);
+  background: var(--code-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  overflow-x: auto;
+  line-height: 1.6;
+  font-size: 0.86em;
+}
+.md pre code { padding: 0; background: none; font-size: 1em; }
+.md table { border-collapse: collapse; margin: 0 0 var(--s4); font-size: 0.94em; }
+.md th, .md td { padding: var(--s1) var(--s3); border-bottom: 1px solid var(--line); text-align: left; }
+.md th { font-family: var(--font-sans); font-weight: 500; color: var(--text-2); }
+.md hr { border: 0; border-top: 1px solid var(--line); margin: var(--s6) 0; }
+.md img { max-width: 100%; }
+
+/* Streaming caret */
+.turn.streaming .md::after {
+  content: "";
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  background: var(--text);
+  animation: blink 1s steps(2) infinite;
+}
+@keyframes blink { 50% { opacity: 0; } }
+
+/* ── Mobile ─────────────────────────────────────────────────────────── */
+
+@media (max-width: 640px) {
+  :root { --measure: 100%; }
+  .thread, .composer { width: calc(100% - 2 * var(--s5)); }
+  .thread { padding-top: var(--s12); gap: var(--s6); }
+  .turn.user { max-width: 100%; }
+  .composer.is-bottom { padding-bottom: max(var(--s10), 9vh, env(safe-area-inset-bottom)); }
+  .sheet { width: 100%; border-left: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

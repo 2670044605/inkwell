@@ -1,0 +1,32 @@
+{
+  "name": "inkwell",
+  "version": "1.0.0",
+  "private": true,
+  "description": "墨井 — 一页纸，一条线。安静的 AI 写作与对话空间。",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "vite build",
+    "start": "node server/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test --test-reporter=tap \"server/**/*.test.mjs\" \"shared/**/*.test.mjs\"",
+    "e2e": "node tests/e2e.mjs",
+    "shots": "node tests/shots.mjs",
+    "verify": "npm run typecheck && npm test && npm run build && npm run e2e"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.13",
+    "dompurify": "^3.5.1",
+    "hono": "^5.0.3",
+    "marked": "^18.4.2"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "playwright": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
+  }
+}
