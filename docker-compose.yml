@@ -1,0 +1,29 @@
+# OpenShip deploys this project as a compose stack, so the panel can register a
+# service row and attach the domain to it. The image is built from the
+# Dockerfile in this repository.
+#
+#   docker compose up -d --build   (works locally too)
+
+services:
+  inkwell:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: inkwell:local
+    container_name: inkwell
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
